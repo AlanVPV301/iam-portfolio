@@ -1,6 +1,7 @@
 # Personal / career planning (not portfolio artifacts)
 PORTFOLIO_PLAN.md
 docs/90-day-entra-implementation-plan.md
+docs/okta-ciam-interview-ramp.md
 
 # Secrets & local env (also ignored per-project; root safety net)
 .env

@@ -10,13 +10,17 @@
   <div class="card">
     <span class="tag">Protected route</span>
     <h1>{{ name }}</h1>
-    <p class="subtitle">Session from Entra ID after the OIDC code + PKCE exchange.</p>
+    <p class="subtitle">OIDC session after the authorization code + PKCE exchange.</p>
 
     <dl>
       <dt>Email</dt>
       <dd>{{ email }}</dd>
-      <dt>Object ID</dt>
+      <dt>Subject (sub)</dt>
+      <dd>{{ sub }}</dd>
+      {% if oid %}
+      <dt>Object ID (Entra)</dt>
       <dd>{{ oid }}</dd>
+      {% endif %}
       <dt>Token expires</dt>
       <dd>{{ expires_at }}</dd>
     </dl>

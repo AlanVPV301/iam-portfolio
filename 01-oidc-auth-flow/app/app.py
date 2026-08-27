@@ -5,20 +5,22 @@ import os
 import secrets
 import time
 from functools import wraps
+from pathlib import Path
 from urllib.parse import urlencode
 
 import requests
 from dotenv import load_dotenv
 from flask import Flask, redirect, render_template, request, session
 
-load_dotenv()
+load_dotenv(os.environ.get("DOTENV_FILE", ".env"))
 
-# Flask app setup, mostly generated via Cursor/Claude and reviewed by me
 app = Flask(__name__)
-app.secret_key = os.environ["FLASK_SECRET_KEY"]
 
-TENANT_ID    = os.environ["ENTRA_TENANT_ID"]
-CLIENT_ID    = os.environ["ENTRA_CLIENT_ID"]
+#Initially these env variables were hardcoded in Entra specific format, but as I decided to add Okta as a second IDP, they were changed to be dynamic and work with both
+app.secret_key = os.environ["FLASK_SECRET_KEY"]
+OIDC_ISSUER = os.environ["OIDC_ISSUER"].rstrip("/")
+CLIENT_ID = os.environ["OIDC_CLIENT_ID"]
+CLIENT_SECRET = os.environ["OIDC_CLIENT_SECRET"]
 REDIRECT_URI = os.environ["REDIRECT_URI"]
 
 
@@ -32,9 +34,23 @@ POST_LOGOUT_REDIRECT_URI = os.environ.get(
     _default_post_logout_redirect_uri(REDIRECT_URI),
 )
 
-AUTHORIZATION_ENDPOINT = (
-    f"https://login.microsoftonline.com/{TENANT_ID}/oauth2/v2.0/authorize"
-)
+
+def _oidc_discovery(issuer: str) -> dict:
+    url = f"{issuer}/.well-known/openid-configuration"
+    try:
+        response = requests.get(url, timeout=10)
+        response.raise_for_status()
+        return response.json()
+    except requests.RequestException as exc:
+        raise RuntimeError(
+            f"OIDC discovery failed for issuer {issuer!r} ({url}): {exc}"
+        ) from exc
+
+
+_oidc = _oidc_discovery(OIDC_ISSUER)
+AUTHORIZATION_ENDPOINT = _oidc["authorization_endpoint"]
+TOKEN_ENDPOINT = _oidc["token_endpoint"]
+END_SESSION_ENDPOINT = _oidc.get("end_session_endpoint")
 
 
 def generate_pkce_pair():
@@ -61,7 +77,7 @@ def login():
     state = secrets.token_urlsafe(32)
 
     session["pkce_verifier"] = code_verifier
-    session["oauth_state"]   = state
+    session["oauth_state"] = state
 
     params = {
         "client_id":             CLIENT_ID,
@@ -83,7 +99,7 @@ def callback():
     if request.args.get("state") != session.get("oauth_state"):
         return "State mismatch — possible CSRF attack.", 400
 
-    # ── Step 2: Check for errors from Entra ID ────────────────────────────────
+    # ── Step 2: Check for errors from the IdP ─────────────────────────────────
     if "error" in request.args:
         return f"Auth error: {request.args['error']} — {request.args.get('error_description')}", 400
 
@@ -91,16 +107,14 @@ def callback():
     code_verifier = session["pkce_verifier"]
 
     # ── Step 3: Exchange code for tokens ─────────────────────────────────────
-    token_url = f"https://login.microsoftonline.com/{TENANT_ID}/oauth2/v2.0/token"
-
-    response = requests.post(token_url, data={
+    response = requests.post(TOKEN_ENDPOINT, data={
         "grant_type":    "authorization_code",
         "code":          code,
         "redirect_uri":  REDIRECT_URI,
         "client_id":     CLIENT_ID,
-        "client_secret": os.environ["ENTRA_CLIENT_SECRET"],
+        "client_secret": CLIENT_SECRET,
         "code_verifier": code_verifier,
-    })
+    }, timeout=10)
 
     tokens = response.json()
 
@@ -119,55 +133,50 @@ def callback():
     payload_segment += "=" * (padding % 4)
     claims = json.loads(base64.b64decode(payload_segment))
 
-    # Store tokens in session for Stage 3. Tracking oid as the "logged in" signal, and name/email so the profile page can display them without re-decoding the token on every request.
+    # sub is the OIDC subject (logged-in signal). oid is Entra-only.
+    session["id_token"] = id_token
     session["refresh_token"] = tokens.get("refresh_token")
-    session["expires_at"]    = time.time() + tokens["expires_in"]
-    session["oid"]           = claims["oid"]
-    session["name"]          = claims.get("name")
-    session["email"]         = claims.get("email")
+    session["expires_at"] = time.time() + tokens["expires_in"]
+    session["sub"] = claims["sub"]
+    if claims.get("oid"):
+        session["oid"] = claims["oid"]
+    session["name"] = claims.get("name")
+    session["email"] = claims.get("email") or claims.get("preferred_username")
 
     return render_template("claims.html", claims=claims)
 
-# ── Token refresh ─────────────────────────────────────────────────────────────
 
 def refresh_access_token():
-    token_url = f"https://login.microsoftonline.com/{TENANT_ID}/oauth2/v2.0/token"
-
-    response = requests.post(token_url, data={
+    response = requests.post(TOKEN_ENDPOINT, data={
         "grant_type":    "refresh_token",
         "refresh_token": session["refresh_token"],
         "client_id":     CLIENT_ID,
-        "client_secret": os.environ["ENTRA_CLIENT_SECRET"],
+        "client_secret": CLIENT_SECRET,
         "scope":         "openid profile email offline_access",
-    })
+    }, timeout=10)
 
     tokens = response.json()
 
     if "error" in tokens:
         return False
 
-    session["expires_at"]   = time.time() + tokens["expires_in"]
+    session["expires_at"] = time.time() + tokens["expires_in"]
     if tokens.get("refresh_token"):
         session["refresh_token"] = tokens["refresh_token"]
+    if tokens.get("id_token"):
+        session["id_token"] = tokens["id_token"]
 
     return True
 
 
-# ── login_required decorator ──────────────────────────────────────────────────
-# This decorator is used to protect routes that require authentication.
-# It checks if the user is logged in and if the access token is expired.
-# If the access token is expired, it refreshes the access token, as long as the refresh token is valid.
-# If the access token is not expired, the user is allowed to access the protected route. 
-# If the refresh token is invalid, the user is logged out and redirected to the login page.
-
 def login_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
-        if "oid" not in session:
+        if "sub" not in session:
             return redirect("/login")
 
         if time.time() > session.get("expires_at", 0):
-            if not refresh_access_token():
+            if not session.get("refresh_token") or not refresh_access_token():
                 session.clear()
                 return redirect("/login")
 
@@ -175,32 +184,33 @@ def login_required(f):
     return decorated
 
 
-# ── Protected route ───────────────────────────────────────────────────────────
-
 @app.route("/profile")
 @login_required
 def profile():
-    return render_template("profile.html",
-        name=session["name"],
-        email=session["email"],
-        oid=session["oid"],
+    return render_template(
+        "profile.html",
+        name=session.get("name"),
+        email=session.get("email"),
+        sub=session["sub"],
+        oid=session.get("oid"),
         expires_at=time.strftime(
             "%Y-%m-%d %H:%M:%S UTC",
-            time.gmtime(session["expires_at"])
-        )
+            time.gmtime(session["expires_at"]),
+        ),
     )
 
-
-# ── Logout ────────────────────────────────────────────────────────────────────
 
 @app.route("/logout")
 def logout():
+    id_token = session.get("id_token")
     session.clear()
-    logout_url = (
-        f"https://login.microsoftonline.com/{TENANT_ID}/oauth2/v2.0/logout"
-        f"?{urlencode({'post_logout_redirect_uri': POST_LOGOUT_REDIRECT_URI})}"
-    )
-    return redirect(logout_url)
+    if not END_SESSION_ENDPOINT:
+        return redirect("/")
+    params = {"post_logout_redirect_uri": POST_LOGOUT_REDIRECT_URI}
+    if id_token:
+        params["id_token_hint"] = id_token
+    return redirect(f"{END_SESSION_ENDPOINT}?{urlencode(params)}")
+
 
 if __name__ == "__main__":
     app.run(
