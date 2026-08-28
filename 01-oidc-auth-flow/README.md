@@ -133,3 +133,7 @@ IdP app requirements (both):
 Live Entra host (`oidc.alanvpv.dev`) must use `OIDC_*` plus `OIDC_ISSUER` (not `ENTRA_*`).
 
 **Production note:** this lab is local-Okta first. A second public hostname for Okta is optional later — do not point `oidc.alanvpv.dev` at Okta.
+
+![Okta — Flask OIDC General (Web + PKCE + client secret)](../docs/assets/oidc/okta-flask-oidc-general.png)
+
+![Okta — Flask OIDC assignment](../docs/assets/oidc/okta-flask-oidc-assignments.png)
