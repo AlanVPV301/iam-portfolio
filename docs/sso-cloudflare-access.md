@@ -1,6 +1,6 @@
-# Case study: Entra ID → Cloudflare Access (SAML + SCIM)
+# Case study: Entra ID + Okta → Cloudflare Access (SAML + OIDC)
 
-Lab integration for the [SSO App Catalog](https://alanvpv.dev/sso/). Entra is the IdP; Cloudflare Access protects a dummy intranet on Pages. User and Group provisioning via SCIM.
+Lab integration for the [SSO App Catalog](https://alanvpv.dev/sso/). Cloudflare Access protects a dummy intranet on Pages. **Entra** is SAML + SCIM. **Okta** is a second IdP on the same hostname (OIN **Cloudflare One**, OIDC) — SSO only; no native Okta SCIM to Cloudflare One.
 
 > Static app code: `[07-cf-access-intranet/](../07-cf-access-intranet/)`. Screenshots in `docs/assets/sso/cf/`.
 
@@ -8,12 +8,12 @@ Lab integration for the [SSO App Catalog](https://alanvpv.dev/sso/). Entra is th
 
 ## 1. Summary
 
-- **IdP:** Microsoft Entra ID (lab tenant)
+- **IdPs:** Microsoft Entra ID (lab tenant); Okta Identity Engine (Integrator org)
 - **Edge / SP:** Cloudflare Zero Trust Access
 - **App:** FinFlow Intranet — `https://internal.alanvpv.dev` (dummy static page)
-- **Auth:** SAML 2.0 (Generic SAML IdP in Cloudflare)
-- **Provisioning:** SCIM (Entra → Cloudflare Zero Trust)
-- **Outcome:** Access gate + page shows signed-in email, display name, and group (`FinFlow-Engineering`) from `/cdn-cgi/access/get-identity`
+- **Auth:** Entra as Generic **SAML** IdP; Okta via OIN **Cloudflare One** (**OIDC**, PKCE). Same Access app, two login methods.
+- **Provisioning:** SCIM (Entra → Cloudflare Zero Trust). Okta: none (skip OPP / custom SCIM connector)
+- **Outcome:** Access gate + page shows signed-in email, display name, groups, and **IdP** from `/cdn-cgi/access/get-identity`
 
 ---
 
@@ -23,12 +23,12 @@ Lab integration for the [SSO App Catalog](https://alanvpv.dev/sso/). Entra is th
 
 ```text
 Browser → https://internal.alanvpv.dev
-       → Cloudflare Access (policy)
-       → Entra SAML
+       → Cloudflare Access (policy; Entra or Okta)
+       → IdP (Entra SAML or Okta OIDC)
        → Access callback
        → Pages static app
        → GET /cdn-cgi/access/get-identity  (CF_Authorization cookie)
-       → Render email / name / groups in the page
+       → Render email / name / groups / IdP on the page
 ```
 
 Public portfolio demos (`alanvpv.dev`, Auth0, passkeys, etc.) stay **outside** this Access application.
@@ -66,6 +66,24 @@ Public portfolio demos (`alanvpv.dev`, Auth0, passkeys, etc.) stay **outside** t
 
 
 
+## 4b. Okta as second IdP (SSO only)
+
+Same Access application and hostname. Login method list includes both IdPs; the user picks Okta or Entra at the Access prompt.
+
+| Setting | Notes |
+| -------- | ----- |
+| Okta app | OIN **Cloudflare One** (`Cloudflare One - Internal`) — **OIDC**, not a custom SAML app |
+| Assignment | User must be assigned in Okta (`okta@alanvpv.dev`) |
+| Access policy | Allow that user / group **and** the Okta IdP |
+| Cloudflare IdP | App ID from Okta; PKCE on; **API token empty** (no Okta→CF directory API / SCIM) |
+| Provisioning | OIN has no native SCIM to Cloudflare One. General may show **Enable on-premises provisioning**; that is OPP, not a working SCIM pipeline in this lab. The Zero Trust user appears after **Access login** (JIT), not from an Okta SCIM `POST`. Entra already proves SCIM to the same SP. |
+
+Private window → `https://internal.alanvpv.dev` → Okta → page **IdP** is `okta`. Zero Trust **Users** then lists `okta@alanvpv.dev` next to Bob (Entra).
+
+---
+
+
+
 ## 5. Failures fixed
 
 
@@ -85,7 +103,9 @@ Public portfolio demos (`alanvpv.dev`, Auth0, passkeys, etc.) stay **outside** t
 - [x] Pages deploy for `07-cf-access-intranet` on `internal.alanvpv.dev`
 - [x] Access self-hosted app; policy **Allow** + Entra SAML IdP
 - [x] CF IdP test succeeds; end-to-end via hostname
-- [x] After login, page shows email / **Bob Engineer** / **FinFlow-Engineering**
+- [x] After Entra login, page shows email / **Bob Engineer** / **FinFlow-Engineering**
+- [x] Okta OIN Cloudflare One; assigned user; Access policy allows Okta IdP
+- [x] After Okta login, page loads identity; **IdP** is Okta (not Entra)
 - [x] Unauthenticated / wrong user is denied
 
 ---
@@ -109,6 +129,18 @@ Public portfolio demos (`alanvpv.dev`, Auth0, passkeys, etc.) stay **outside** t
 ![Provisioning log — create user (Alice → Cloudflare)](assets/sso/cf/entra-cloudflare-provisioning-log-create-user.png)
 
 ![Intranet after Access — identity from get-identity](assets/sso/cf/intranet-identity-after-access.png)
+
+![Okta OIN — Cloudflare One General](assets/sso/cf/okta-cloudflare-one-general.png)
+
+![Okta OIN — Sign On (OIDC)](assets/sso/cf/okta-cloudflare-one-sign-on.png)
+
+![Okta OIN — assignment (`okta@alanvpv.dev`)](assets/sso/cf/okta-cloudflare-one-assignments.png)
+
+![Cloudflare IdP — Okta OIDC, PKCE on, no API token](assets/sso/cf/cloudflare-okta-idp-oidc.png)
+
+![Zero Trust Users — Bob (Entra) and okta@alanvpv.dev](assets/sso/cf/cloudflare-users-bob-and-okta.png)
+
+![Intranet after Okta login — IdP `okta`](assets/sso/cf/intranet-identity-after-okta.png)
 
 ---
 

@@ -6,7 +6,7 @@
     <title>SSO App Catalog — Alan Papazoglou</title>
     <meta
       name="description"
-      content="Entra ID SSO app catalog — SAML/OIDC integrations and provisioning paths."
+      content="Entra ID and Okta SSO app catalog — SAML/OIDC integrations and provisioning paths."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -25,7 +25,7 @@
       <header class="sso-header">
         <h1 class="sso-title">SSO App Catalog</h1>
         <p class="sso-lead">
-          Entra ID as IdP — apps onboarded with SAML or OIDC, and how users are
+          Entra ID/Okta as IdPs — apps onboarded with SAML or OIDC, and how users are
           provisioned.
         </p>
       </header>
@@ -58,8 +58,8 @@
             </tr>
             <tr>
               <td>Cloudflare Access (intranet)</td>
-              <td>SAML</td>
-              <td>SCIM (Entra → CF)</td>
+              <td>SAML (Entra); OIDC (Okta)</td>
+              <td>SCIM (Entra → CF); SSO only (Okta)</td>
               <td>Live lab</td>
               <td>
                 <a
@@ -109,6 +109,7 @@
         <pre class="sso-diagram" aria-label="Two provisioning paths">Path A — IdP outbound
   Entra ──SAML+SCIM──► AWS IAM Identity Center
   Entra ──SAML + SCIM──► Cloudflare Access → internal.alanvpv.dev
+  Okta  ──OIDC (SSO)──► Cloudflare Access → internal.alanvpv.dev
   Entra ──OIDC (JIT)──► Grafana Cloud
 
 Path B — Custom JML

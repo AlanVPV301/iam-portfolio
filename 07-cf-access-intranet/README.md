@@ -1,6 +1,6 @@
 # Project 7 — Cloudflare Access intranet (dummy)
 
-Static “FinFlow Intranet” page for an **Entra → Cloudflare Zero Trust** SSO lab. Not a real app — only proves Access authentication.
+Static “FinFlow Intranet” page for an **Entra / Okta → Cloudflare Zero Trust** SSO lab. Not a real app — only proves Access authentication.
 
 **Intended URL:** `https://internal.alanvpv.dev` (or any subdomain you protect with Access)
 
@@ -49,11 +49,11 @@ Zero Trust → **Access** → **Applications** → **Add an application** → **
 | Path               | `/` (entire site)      |
 
 
-**Identity provider:** **Generic SAML** (Native Entra ID OIDC is an alternative)
+**Identity providers:** Entra as **Generic SAML**; Okta via OIN **Cloudflare One** (**OIDC**, second login method on the same Access app). Native Entra OIDC is an alternative to Generic SAML.
 
-**Policy:** Allow emails / groups from your lab tenant (e.g. `bob.engineering@…` or a security group). Action: **Allow**.
+**Policy:** Allow emails / groups from the lab tenant **and** the Okta user (e.g. `okta@alanvpv.dev`). Action: **Allow**. Include both IdPs.
 
-Save → visit `https://internal.alanvpv.dev` in a private window → Entra login → this page.
+Save → visit `https://internal.alanvpv.dev` in a private window → pick Entra or Okta → this page.
 
 ---
 
