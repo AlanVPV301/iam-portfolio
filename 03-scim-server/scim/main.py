@@ -85,6 +85,7 @@ def get_service_provider_config(token: str = Depends(verify_token)):
 
   "schemas": ["urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"],
   "patch": { "supported": True },
+  "put": { "supported": True },
   "filter": { "supported": True, "maxResults": 200 },
   "bulk": { "supported": False },
   "authenticationSchemes": [{
@@ -179,4 +180,21 @@ def update_user(user_id: str, patch_payload: ScimPatchPayload, token: str = Depe
         row = patch.apply_patch_to_row(dict(row), patch_payload.Operations)
         db.update_user_row(conn, row)
 
+    return row_to_scim_user(row).model_dump(mode="json")
+
+@app.put("/scim/v2/Users/{user_id}")
+def replace_user_data(user_id: str, user: SCIMUser, token: str = Depends(verify_token)):
+    with db.get_connection(DATABASE_PATH) as conn:
+        row = db.get_user_by_id(conn, user_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="User not found")
+        row = dict(row)
+        row["active"] = 1 if user.active else 0
+        row["family_name"] = user.name.familyName
+        row["given_name"] = user.name.givenName
+        row["user_name"] = user.userName
+        if user.externalId is not None:
+            row["external_id"] = user.externalId
+        row["roles_json"] = json.dumps(user.roles or [])
+        db.update_user_row(conn, row)
     return row_to_scim_user(row).model_dump(mode="json")

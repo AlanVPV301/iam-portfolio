@@ -1,6 +1,6 @@
 # Project 1 — OIDC / OAuth 2.0 Authorization Code + PKCE Flow
 
-A minimal Flask app implementing the full OIDC authorization code flow with PKCE from scratch. No SDKs handle the auth logic — every step is explicit in the code.
+A minimal Flask app implementing the full OIDC authorization code flow with PKCE from scratch. No SDKs involved, every step is explicit in the code.
 
 Same relying party for **Entra ID** or **Okta**: endpoints come from OIDC discovery (`OIDC_ISSUER/.well-known/openid-configuration`). Switch IdP with `DOTENV_FILE`.
 
@@ -44,6 +44,8 @@ sequenceDiagram
     F-->>B: Render claims / redirect to /profile
 ```
 
+
+
 ---
 
 ## Design decisions
@@ -58,16 +60,18 @@ PKCE binds the code to a one-time `code_verifier` that only the legitimate clien
 
 ### What's the difference between id_token and access_token?
 
-| | `id_token` | `access_token` |
-| --- | --- | --- |
-| Purpose | Authentication — who is this user? | Authorization — what can this bearer do? |
-| Audience | Your application (`aud` = your client ID) | A resource server (an API) |
-| Consumer | Your app validates and reads claims from it | Your app treats it as opaque and forwards it |
-| Contains | User identity claims: `sub`, `name`, `email` (Entra also sends `oid`) | Scopes, roles, permissions |
+
+|          | `id_token`                                                            | `access_token`                               |
+| -------- | --------------------------------------------------------------------- | -------------------------------------------- |
+| Purpose  | Authentication -> who is this user?                                   | Authorization -> what can this bearer do?    |
+| Audience | Your application (`aud` = your client ID)                             | A resource server (an API)                   |
+| Consumer | Your app validates and reads claims from it                           | Your app treats it as opaque and forwards it |
+| Contains | User identity claims: `sub`, `name`, `email` (Entra also sends `oid`) | Scopes, roles, permissions                   |
+
 
 **Which one do you validate?** The `id_token`. You verify its signature against the IdP's public keys (JWKS endpoint), check `iss` matches `OIDC_ISSUER`, check `aud` matches your client ID, and check `exp` hasn't passed. The `access_token` is validated by the API that receives it, not by your app.
 
-**`sub` vs `oid`:** `sub` is the OIDC subject — the session key for any OP. `oid` is Entra’s directory object ID; Okta does not send it.
+`**sub` vs `oid`:** `sub` is the OIDC subject — the session key for any OP. `oid` is Entra’s directory object ID; Okta does not send it. Okta can also put mapped app-profile attributes in the ID token (see below).
 
 Note: this app decodes the `id_token` payload without signature verification — acceptable for a local demo, not for production. See production notes below.
 
@@ -81,14 +85,16 @@ The verifier must survive the browser round-trip to the IdP and back, but must n
 
 ## What I'd do differently in production
 
-| Issue | Demo approach | Production approach |
-| --- | --- | --- |
-| Session storage | Signed cookie — JWTs bloat it past 4KB browser limit | Flask-Session + Redis — cookie holds only a session ID |
-| Token signature validation | Not implemented | Fetch OP JWKS, verify RS256 signature on every `id_token` |
-| `response_mode` | `query` — code appears in URL and server logs | `form_post` — code sent in POST body, never in logs |
-| Client secret | Loaded from `.env` | Loaded from a secrets manager (Azure Key Vault, AWS Secrets Manager) |
-| HTTPS | HTTP localhost | TLS everywhere — cookies must be `Secure` flag in prod |
-| Error handling | Bare string responses | Proper error pages, structured logging |
+
+| Issue                      | Demo approach                                        | Production approach                                                  |
+| -------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------- |
+| Session storage            | Signed cookie — JWTs bloat it past 4KB browser limit | Flask-Session + Redis — cookie holds only a session ID               |
+| Token signature validation | Not implemented                                      | Fetch OP JWKS, verify RS256 signature on every `id_token`            |
+| `response_mode`            | `query` — code appears in URL and server logs        | `form_post` — code sent in POST body, never in logs                  |
+| Client secret              | Loaded from `.env`                                   | Loaded from a secrets manager (Azure Key Vault, AWS Secrets Manager) |
+| HTTPS                      | HTTP localhost                                       | TLS everywhere — cookies must be `Secure` flag in prod               |
+| Error handling             | Bare string responses                                | Proper error pages, structured logging                               |
+
 
 ---
 
@@ -119,7 +125,7 @@ Okta:
 DOTENV_FILE=.env.okta python3 app/app.py
 ```
 
-Run from `01-oidc-auth-flow/` so `DOTENV_FILE` resolves next to `app.py`’s project root. Open http://localhost:5000 and click **Sign in**.
+Run from `01-oidc-auth-flow/` so `DOTENV_FILE` resolves next to `app.py`’s project root. Open [http://localhost:5000](http://localhost:5000) and click **Sign in**.
 
 **Entra issuer:** `https://login.microsoftonline.com/{tenant-id}/v2.0`  
 **Okta issuer:** Authorization Server → Issuer URI (usually `https://{org}.okta.com/oauth2/default`)
@@ -130,10 +136,18 @@ IdP app requirements (both):
 - Post-logout redirect URI: `http://localhost:5000/`
 - Client secret (web app)
 
-Live Entra host (`oidc.alanvpv.dev`) must use `OIDC_*` plus `OIDC_ISSUER` (not `ENTRA_*`).
-
-**Production note:** this lab is local-Okta first. A second public hostname for Okta is optional later — do not point `oidc.alanvpv.dev` at Okta.
+Live host (`oidc.alanvpv.dev or okta-oidc.alanvpv.dev`) must use `OIDC_*` plus `OIDC_ISSUER`.
 
 ![Okta — Flask OIDC General (Web + PKCE + client secret)](../docs/assets/oidc/okta-flask-oidc-general.png)
 
 ![Okta — Flask OIDC assignment](../docs/assets/oidc/okta-flask-oidc-assignments.png)
+
+## Okta profile mapping and ID token claims
+
+Okta user (`department`, `employeeNumber`, custom `cost_center`) → Flask **app user** (`department`, `employee_id`, `cost_center`) → default Authorization Server claims from `appuser.`*  Flask decodes the `id_token` and displays all fields sent in the claim.
+
+![Okta → Flask app user mappings](../docs/assets/oidc/okta-flask-profile-mappings.png)
+
+![AS claims from `appuser.*`](../docs/assets/oidc/okta-as-claims-appuser.png)
+
+![Flask claims — department, employee_ID, CC](../docs/assets/oidc/okta-flask-claims-mapped.png)
