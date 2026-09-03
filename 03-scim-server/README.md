@@ -15,13 +15,11 @@ Inbound SCIM 2.0 server for FinFlow Ltd custom apps. Bearer-authenticated REST A
 - `GET /scim/v2/Users?filter=...` — Entra-style lookup (`userName`, `externalId`)
 - `PATCH /scim/v2/Users/{id}` — PatchOp (`replace` on `active`, `name`, `userName`, `roles`). Okta may omit `path` and send `value: { "active": false }`.
 
-**Consumed by:** [Project 4 orchestrator](../04-lifecycle-orchestrator/) SCIM connector (`:8000` → `:8001`).
+**Consumed by:** [Project 4 orchestrator](../04-lifecycle-orchestrator/) SCIM connector (`:8000` → `:8001`); **Okta** SCIM 2.0 Test App (Header Auth) → `https://scim.alanvpv.dev`.
 
-**Next:** Entra enterprise app provisioning (optional), `emails` PATCH support.
+**Next:** `emails` PATCH support. Entra enterprise app provisioning still optional.
 
 ---
-
-
 
 ## Quick start
 
@@ -42,8 +40,6 @@ Use port **8001** when running alongside the orchestrator on **8000**.
 
 ---
 
-
-
 ## Demo
 
 ```bash
@@ -55,8 +51,6 @@ rm -f data/scim.db          # restart uvicorn after delete
 On fish, set the token with `set -x TOKEN (grep '^SCIM_BEARER_TOKEN=' .env | cut -d= -f2-)`.
 
 ---
-
-
 
 ## Deploy — the store is disposable
 
@@ -72,46 +66,9 @@ export ORCH_TOKEN="..." SCIM_TOKEN="..."
 ./scripts/prime-demo.sh
 ```
 
-That wakes both services, replays the CSV through the orchestrator so JML
-detection and entitlement planning actually run, and prints the resulting user
-list. 
-
-### Keeping it warm
-
-Point a free scheduler such as cron-job.org at the unauthenticated `/health`
-endpoint:
-
-- **Once at the start of the window** — trigger the prime run. This request
-absorbs the 50-60 second cold start, so the scheduler needs a generous
-timeout (cron-job.org's free tier gives up at 30s, so run this one manually or
-from a service that waits longer).
-- **Every 14 minutes until the end of the window** — a plain `GET /health`,
-beating the 15-minute idle timer.
-
-Budget carefully. Render grants **750 free instance hours per month per
-workspace**, shared across every free service, and spun-down services consume
-none:
-
-
-| Ping schedule         | Hours per month | Verdict                                                                                 |
-| --------------------- | --------------- | --------------------------------------------------------------------------------------- |
-| Every 14 min, 24/7    | ~730 of 750     | Starves the other free services; exhausting the pool suspends all of them until the 1st |
-| Every 14 min, 10h/day | ~310 of 750     | Leaves headroom for the other three services                                            |
-
-
-
-
-### Why the system wake/prime cannot be triggered from the Auth0 Action directly
-
-Auth0 terminates an Action after **20 seconds** and the limit is not
-configurable. A cold start is 50-60 seconds, so no retry or health check inside
-the Action can outlast a sleeping server; Render holds the connection during
-spin-up rather than refusing it, so the request is already waiting. Provisioning
-from Auth0 therefore only works inside the warm window.
+That wakes both services, replays the CSV through the orchestrator so JML detection and entitlement planning actually run, and prints the resulting user list. 
 
 ---
-
-
 
 ## Layout
 
@@ -129,8 +86,6 @@ from Auth0 therefore only works inside the warm window.
 
 ---
 
-
-
 ## SailPoint mapping
 
 
@@ -141,4 +96,21 @@ from Auth0 therefore only works inside the warm window.
 | `externalId`     | Correlation ID (HR `employee_id`)     |
 | `filter` lookup  | Connector search before create/update |
 
+
+## Okta Workforce SCIM (create / deactivate)
+
+Same public endpoint Auth0 already uses. Catalog app **SCIM 2.0 Test App (Header Auth)** labeled SCIM LAB SaaS — not the Flask OIDC app.
+
+- **Joiner:** assign `okta@alanvpv.dev` → `POST /scim/v2/Users`. Okta sets `externalId` to the Okta user id (`00u…`), not `employeeNumber`.
+- **Leaver:** unassign → `PATCH` with `value: { "active": false }` (no `path`) → GET `"active": false`.
+
+![Okta — user assigned to SCIM LAB SaaS](../docs/assets/scim/okta-scim-assign.png)
+
+![Okta — unassign (deprovision)](../docs/assets/scim/okta-scim-unassign.png)
+
+![Okta System Log — push deactivation SUCCESS](../docs/assets/scim/okta-scim-deprovision-log.png)
+
+![SCIM GET — `active: false`](../docs/assets/scim/scim-user-deactivated.png)
+
+---
 
