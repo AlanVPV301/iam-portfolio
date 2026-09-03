@@ -22,5 +22,12 @@ def apply_patch_to_row(row: dict, operations: list[ScimPatchOperation]) -> dict:
             row["external_id"] = op.value
         elif op.path == "roles":
             row["roles_json"] = json.dumps(op.value)
-        
+        elif (
+            not op.path
+            and isinstance(op.value, dict)
+            and "active" in op.value
+        ):
+            # Okta deactivate: replace with no path, value is {"active": false}
+            row["active"] = 1 if op.value["active"] else 0
+
     return row

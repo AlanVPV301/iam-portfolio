@@ -13,7 +13,7 @@ Inbound SCIM 2.0 server for FinFlow Ltd custom apps. Bearer-authenticated REST A
 - `POST /scim/v2/Users` — create (server assigns `id` + `meta`)
 - `GET /scim/v2/Users/{id}` — read by SCIM id
 - `GET /scim/v2/Users?filter=...` — Entra-style lookup (`userName`, `externalId`)
-- `PATCH /scim/v2/Users/{id}` — PatchOp (`replace` on `active`, `name`, `userName`, `roles`)
+- `PATCH /scim/v2/Users/{id}` — PatchOp (`replace` on `active`, `name`, `userName`, `roles`). Okta may omit `path` and send `value: { "active": false }`.
 
 **Consumed by:** [Project 4 orchestrator](../04-lifecycle-orchestrator/) SCIM connector (`:8000` → `:8001`).
 

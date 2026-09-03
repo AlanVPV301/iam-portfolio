@@ -160,7 +160,7 @@ def create_user(user: SCIMUser, token: str = Depends(verify_token)):
             created=datetime.now(timezone.utc),
             lastModified=datetime.now(timezone.utc),
             location=f"{PUBLIC_BASE_URL}/scim/v2/Users/{user.id}",
-)
+        )
 
         db.create_user(conn, user)   # DB stores created_at/updated_at, not meta blob
 
