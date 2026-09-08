@@ -30,5 +30,6 @@ No environment variables required.
 | OIDC + PKCE (Entra) | https://oidc.alanvpv.dev |
 | Lifecycle Orchestrator | https://jml.alanvpv.dev/docs |
 | SCIM 2.0 Server | https://scim.alanvpv.dev/docs |
+| Consent & Preferences | https://consent.alanvpv.dev/docs |
 | Entra CA & PIM | GitHub tree (no live service) |
 | SSO App Catalog | `/sso/` — Entra/Okta integrations table + architecture |

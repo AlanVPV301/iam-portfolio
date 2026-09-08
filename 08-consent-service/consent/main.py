@@ -46,7 +46,7 @@ def health():
     }
 
 
-# The purpose catalog, including the purposes that do not rest on consent
+# The purpose catalog, including the purposes that do not rest on consent, for example fraud_prevention
 @app.get("/purposes", response_model=list[Purpose])
 def get_purposes(token: str = Depends(verify_token)):
     with db.get_connection(DATABASE_PATH) as conn:
@@ -111,8 +111,7 @@ def check_consent(subject_id: str, purpose: str, token: str = Depends(verify_tok
     )
 
 
-# The enforcement read path. The caller cannot pass consent in, this looks
-# it up itself, so consent is a control rather than a checkbox.
+# The enforcement read path. Consent is checked live on every request by the app, not passed in the #request
 @app.post("/messages/marketing", response_model=MarketingSendResponse)
 def send_marketing(
     request: MarketingSendRequest,

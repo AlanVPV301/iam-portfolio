@@ -67,6 +67,13 @@ echo
 
 decide "POST /consent — fraud_prevention (expect 400, not consent-based)" "fraud_prevention" false
 
-echo "=== SQLite check — nothing was overwritten ==="
-sqlite3 data/consent.db \
-  "SELECT purpose, granted, notice_version, created_at FROM consent_records ORDER BY created_at;"
+# The trail lives in the service's own SQLite file, so this step only works
+# when the service is running locally.
+if [[ "${BASE_URL}" == *localhost* || "${BASE_URL}" == *127.0.0.1* ]]; then
+  echo "=== SQLite check — nothing was overwritten ==="
+  sqlite3 data/consent.db \
+    "SELECT purpose, granted, notice_version, created_at FROM consent_records ORDER BY created_at;"
+else
+  echo "=== SQLite check — skipped, ${BASE_URL} is remote ==="
+  echo "(the ?history=true output above is the same trail, read over HTTP)"
+fi
