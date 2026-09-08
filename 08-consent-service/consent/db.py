@@ -1,4 +1,3 @@
-import json
 import sqlite3
 import uuid
 from datetime import datetime, timezone
@@ -8,9 +7,9 @@ DATABASE_PATH = "./data/consent.db"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS purposes (
-  key             TEXT PRIMARY KEY,   -- 
-  display_name     TEXT NOT NULL,      -- 
-  description        TEXT NOT NULL,      --
+  key             TEXT PRIMARY KEY,
+  display_name     TEXT NOT NULL, 
+  description        TEXT NOT NULL,
   lawful_basis TEXT NOT NULL,      -- consent | contract | legitimate_interest
   optional         INTEGER NOT NULL      -- 1 = member may decline; 0 = service message, not consent-gated
 
@@ -41,7 +40,7 @@ insert_consent_query = """
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
-#Connection to the database, either via a specified path or the default path configured in the config.py file
+#Connection to the database, either via a specified path or the default path
 def get_connection(db_path: str | None = None) -> sqlite3.Connection:
     path = Path(db_path or DATABASE_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -54,8 +53,9 @@ def get_connection(db_path: str | None = None) -> sqlite3.Connection:
     return conn
 
 def init_db(db_path: str | None = None) -> None:
-    with get_connection(db_path):
-        pass
+    with get_connection(db_path) as conn:
+        seed_purposes(conn)
+
 
 SEED_PURPOSES = [
     ("marketing_email", "Marketing emails", "Offers, promotions and rewards news", "consent", 1),
@@ -78,6 +78,15 @@ def seed_purposes(conn) -> None:
 def list_purposes(conn) -> list[dict]:
     cursor = conn.execute("SELECT * FROM purposes ORDER BY display_name")
     return [dict(row) for row in cursor.fetchall()]
+
+#Get purpose by key
+def get_purpose(conn, key: str) -> dict | None:
+    cursor = conn.execute(
+        "SELECT * FROM purposes WHERE key = ?",
+        (key,),
+    )
+    row = cursor.fetchone()
+    return dict(row) if row else None
 
 #List consent history for a subject ID
 def list_consent_history(conn, subject_id:str) -> list[dict]:
@@ -109,16 +118,28 @@ def get_current_consent_by_purpose(conn, subject_id: str, purpose: str) -> dict 
     row = cursor.fetchone()
     return dict(row) if row else None
 
-def insert_consent_record(conn, row: dict) -> None:
+def insert_consent_record(conn, row: dict) -> dict:
+    record_id = str(uuid.uuid4())
+    created_at = utc_now()
+    granted = 1 if row["granted"] else 0
     conn.execute(insert_consent_query, (
-            str(uuid.uuid4()),
-            row["subject_id"],
-            row["purpose"],
-            1 if row["granted"] else 0,
-            row["notice_version"],
-            row["source"],
-            row["actor"],
-            utc_now(),
-        ),
-    )
+        record_id,
+        row["subject_id"],
+        row["purpose"],
+        granted,
+        row["notice_version"],
+        row["source"],
+        row["actor"],
+        created_at,
+    ))
     conn.commit()
+    return {
+        "id": record_id,
+        "subject_id": row["subject_id"],
+        "purpose": row["purpose"],
+        "granted": granted,
+        "notice_version": row["notice_version"],
+        "source": row["source"],
+        "actor": row["actor"],
+        "created_at": created_at,
+    }

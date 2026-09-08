@@ -16,7 +16,7 @@ class Purpose(BaseModel):
     optional: bool
 
 
-#POST /consent body. Grant and withdrawal are the same shape, granted flips
+#POST /consent body. Grant and withdrawal are the same shape, granted flips true/false
 class ConsentDecision(BaseModel):
     subject_id: str
     purpose: str
@@ -31,7 +31,7 @@ class ConsentRecord(BaseModel):
     id: str
     subject_id: str
     purpose: str
-    granted: bool                    # SQLite stores 0/1, pydantic coerces
+    granted: bool                    # SQLite stores 0/1, pydantic defines true or false
     notice_version: str
     source: Source
     actor: str
