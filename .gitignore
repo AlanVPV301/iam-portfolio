@@ -2,6 +2,7 @@
 PORTFOLIO_PLAN.md
 docs/90-day-entra-implementation-plan.md
 docs/okta-ciam-interview-ramp.md
+docs/consent-service-plan.md
 
 # Secrets & local env (also ignored per-project; root safety net)
 .env
