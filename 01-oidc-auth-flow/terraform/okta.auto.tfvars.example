@@ -1,0 +1,3 @@
+okta_org_name         = "integrator-your-org"
+okta_client_id        = "your-terraform-service-app-client-id"
+okta_private_key_path = "../okta-private-terraform.pem"

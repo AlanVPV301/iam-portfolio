@@ -6,23 +6,44 @@ terraform {
   }
 }
 
+variable "okta_org_name" {
+  description = "Okta org subdomain, without .okta.com."
+  type        = string
+}
+
+variable "okta_client_id" {
+  description = "Client ID of the Okta API Services app used by Terraform."
+  type        = string
+}
+
+variable "okta_private_key_path" {
+  description = "Path to the API Services app PEM, absolute or relative to this Terraform directory."
+  type        = string
+
+  validation {
+    condition     = fileexists(pathexpand(var.okta_private_key_path))
+    error_message = "Set okta_private_key_path to an existing PEM file."
+  }
+}
+
 provider "okta" {
-  org_name = "integrator-8799626"
-  base_url = "okta.com"
-  client_id   = "0oa1aw4rqj2WceVwt698"
+  org_name    = var.okta_org_name
+  base_url    = "okta.com"
+  client_id   = var.okta_client_id
+  private_key = abspath(pathexpand(var.okta_private_key_path))
+
   scopes = [
-  "okta.apps.read",
-  "okta.apps.manage",
-  "okta.groups.read",
-  "okta.groups.manage",
-  "okta.authorizationServers.read",
-  "okta.authorizationServers.manage",
-  "okta.schemas.read",
-  "okta.schemas.manage",
-  "okta.profileMappings.read",
-  "okta.profileMappings.manage",
-]
-  private_key = file("/home/alanvpv/iam-portfolio/01-oidc-auth-flow/okta-private-terraform.pem")
+    "okta.apps.read",
+    "okta.apps.manage",
+    "okta.groups.read",
+    "okta.groups.manage",
+    "okta.authorizationServers.read",
+    "okta.authorizationServers.manage",
+    "okta.schemas.read",
+    "okta.schemas.manage",
+    "okta.profileMappings.read",
+    "okta.profileMappings.manage",
+  ]
 }
 
 resource "okta_group" "example_group" {

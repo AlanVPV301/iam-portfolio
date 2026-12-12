@@ -151,3 +151,21 @@ Okta user (`department`, `employeeNumber`, custom `cost_center`) → Flask **app
 ![AS claims from `appuser.*`](../docs/assets/oidc/okta-as-claims-appuser.png)
 
 ![Flask claims — department, employee_ID, CC](../docs/assets/oidc/okta-flask-claims-mapped.png)
+
+## Okta Terraform
+
+Install the Terraform CLI and copy
+[`terraform/okta.auto.tfvars.example`](terraform/okta.auto.tfvars.example) to
+`terraform/okta.auto.tfvars`. Fill in the Okta org, the Terraform API Services
+app's client ID, and the path to its private key PEM (absolute or relative to
+`01-oidc-auth-flow/terraform/`). Terraform loads `okta.auto.tfvars`
+automatically. Flask still reads its separate OIDC settings from `.env.okta`.
+
+From `01-oidc-auth-flow/terraform/`:
+
+```bash
+terraform init
+terraform plan
+```
+
+Keep `okta.auto.tfvars`, `.env.okta`, the PEM, and Terraform state out of Git.
