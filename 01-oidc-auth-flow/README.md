@@ -158,14 +158,83 @@ Install the Terraform CLI and copy
 [`terraform/okta.auto.tfvars.example`](terraform/okta.auto.tfvars.example) to
 `terraform/okta.auto.tfvars`. Fill in the Okta org, the Terraform API Services
 app's client ID, and the path to its private key PEM (absolute or relative to
-`01-oidc-auth-flow/terraform/`). Terraform loads `okta.auto.tfvars`
-automatically. Flask still reads its separate OIDC settings from `.env.okta`.
+`01-oidc-auth-flow/terraform/`). Fill in the `assigned` and `unassigned` entries
+under `okta_test_user_emails` with two distinct, deliverable addresses you
+control. Terraform loads `okta.auto.tfvars` automatically. Flask still reads
+its separate OIDC settings from `.env.okta`.
 
-From `01-oidc-auth-flow/terraform/`:
+Before running Terraform, grant `okta.users.read`, `okta.users.manage`,
+`okta.policies.read`, `okta.policies.manage`, `okta.authenticators.read`,
+`okta.authenticators.manage`, `okta.schemas.read`, `okta.schemas.manage`,
+`okta.profileMappings.read`, and `okta.profileMappings.manage` to the existing
+Terraform API Services app in Okta, and confirm its admin role permits managing
+users, policies, authenticators, and profiles in the lab tenant. The provider
+needs `okta.policies.read` to attach new OIDC apps to the org's default
+authentication policy, and `okta.policies.manage` to manage the lab enrollment
+policy. The provider scope list requests these permissions; it doesn't grant
+them.
+
+[`terraform/oidc.tf`](terraform/oidc.tf) registers the local Flask web app,
+assigns the **Flask OIDC Lab Testers** group, and adds a policy and rule on the
+existing `/oauth2/default` authorization server. The policy matches only the Flask
+client; its rule allows Authorization Code for the test group and the four scopes
+Flask requests. `offline_access` lets the app obtain a refresh token at sign-in.
+The same file gives Flask its own app sign-in policy. The org default requires a
+device-bound, phishing-resistant factor, which is why sign-in asks for Okta
+Verify on this computer or a passkey after the Okta Verify code succeeds. The
+Flask rule accepts the password and that code instead.
+[`terraform/users.tf`](terraform/users.tf) creates two test users and puts only
+the assigned user in **Flask OIDC Lab Testers**. Both users are in **Flask OIDC
+Lab Users**. [`terraform/enrollment.tf`](terraform/enrollment.tf) gives that
+group an enrollment policy that requires a password and leaves Okta Verify and
+passkeys optional. It also sets the existing email authenticator to
+authentication and recovery, which Okta requires before email enrollment can be
+optional. Okta handles activation and authenticator enrollment; Terraform
+doesn't set either user's password.
+[`terraform/claims.tf`](terraform/claims.tf) maps Okta user `department`,
+`employeeNumber`, and custom `cost_center` onto the Flask app user as
+`department`, `employee_id`, and `cost_center`. The default authorization server
+then copies those app-user values into the ID token as `department`,
+`employee_ID`, and `CC`. Both test users are Engineering, employee number E1001,
+cost center CC-100.
+
+From `01-oidc-auth-flow/terraform/`, run:
 
 ```bash
 terraform init
+terraform fmt -check
+terraform validate
 terraform plan
 ```
+
+Check that the configured org is your intended lab tenant. If `Example Group` is
+already in this tenant's Terraform state, expect a rename in place, not a
+replacement. If `/oauth2/default` already has a catch-all access policy, check
+that the Flask policy will be evaluated first.
+
+After reviewing the plan, run `terraform apply` and review the proposed changes
+before confirming. Then:
+
+1. Complete Okta activation and any required authenticator enrollment for both
+   test users. Check both can sign in to Okta itself so an enrollment problem
+   can't be mistaken for an app access denial.
+2. Set `OIDC_ISSUER` and `OIDC_CLIENT_ID` in `.env.okta` using
+   `terraform output -raw oidc_issuer` and `terraform output -raw oidc_client_id`
+   from the Terraform directory. Copy the client secret from **Flask OIDC Lab**
+   in the Okta Admin Console into `OIDC_CLIENT_SECRET`. This is a different app
+   from the Terraform API Services app. Use `http://localhost:5000/callback` for
+   `REDIRECT_URI` and `http://localhost:5000/` for the post-logout redirect.
+3. From `01-oidc-auth-flow/`, run `DOTENV_FILE=.env.okta python3 app/app.py`.
+   Sign in with the assigned tester at `http://localhost:5000` and confirm
+   `/profile` shows that user. Sign out and sign in again so Okta issues a new
+   ID token. The claims page should show `department` = `Engineering`,
+   `employee_ID` = `E1001`, and `CC` = `CC-100`. A token already in the session
+   does not pick up these claims.
+   In a separate browser session, verify the unassigned tester is denied access
+   to Flask and doesn't get an authenticated `/profile` session. In the assigned
+   tester's session, revisit `/profile` after the access token expires and
+   confirm the expiry advances without signing in again.
+   Log out and confirm `/profile` requires sign-in.
+4. Run `terraform plan` again from the Terraform directory; expect no changes.
 
 Keep `okta.auto.tfvars`, `.env.okta`, the PEM, and Terraform state out of Git.

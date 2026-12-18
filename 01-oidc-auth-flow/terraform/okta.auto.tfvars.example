@@ -1,3 +1,8 @@
 okta_org_name         = "integrator-your-org"
 okta_client_id        = "your-terraform-service-app-client-id"
 okta_private_key_path = "../okta-private-terraform.pem"
+
+okta_test_user_emails = {
+  assigned   = "flask-assigned@example.com"
+  unassigned = "flask-unassigned@example.com"
+}

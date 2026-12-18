@@ -37,8 +37,14 @@ provider "okta" {
     "okta.apps.manage",
     "okta.groups.read",
     "okta.groups.manage",
+    "okta.users.read",
+    "okta.users.manage",
     "okta.authorizationServers.read",
     "okta.authorizationServers.manage",
+    "okta.policies.read",
+    "okta.policies.manage",
+    "okta.authenticators.read",
+    "okta.authenticators.manage",
     "okta.schemas.read",
     "okta.schemas.manage",
     "okta.profileMappings.read",
@@ -47,5 +53,6 @@ provider "okta" {
 }
 
 resource "okta_group" "example_group" {
-  name = "Example Group"
+  # Keep the existing Terraform address so the lab group is renamed in place.
+  name = "Flask OIDC Lab Testers"
 }
